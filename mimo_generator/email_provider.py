@@ -1,6 +1,7 @@
 import asyncio
 import re
 import secrets
+import sqlite3
 import string
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -10,6 +11,8 @@ import httpx
 
 TEMP_MAIL_BASE = "https://tinyhost.shop"
 FALLBACK_DOMAINS = ["graphiclens.site", "sewink.my.id", "nexorabio.pro.vn"]
+
+DEFAULT_DB_PATH = "/opt/mimo/mails.db"
 
 
 class TempMail:
@@ -96,6 +99,108 @@ class TempMail:
 
         raise TimeoutError(
             f"OTP not found after {max_retries} polls at {self.address}"
+        )
+
+    async def close(self) -> None:
+        pass
+
+
+class LocalMail:
+    def __init__(self, domain: str, db_path: str = DEFAULT_DB_PATH) -> None:
+        self.domain = domain.lower()
+        self.db_path = db_path
+        self.address: str = ""
+        self._local: str = ""
+
+    async def create_inbox(self) -> str:
+        alphabet = string.ascii_lowercase + string.digits
+        length = secrets.randbelow(3) + 8
+        self._local = "mimo" + "".join(secrets.choice(alphabet) for _ in range(length))
+        self.address = f"{self._local}@{self.domain}"
+        return self.address
+
+    async def poll_otp(
+        self,
+        max_retries: int = 30,
+        poll_seconds: int = 3,
+        newer_than: Optional[datetime] = None,
+    ) -> str:
+        if newer_than is None:
+            newer_than = datetime.now(timezone.utc)
+
+        for attempt in range(1, max_retries + 1):
+            await asyncio.sleep(poll_seconds)
+            try:
+                conn = sqlite3.connect(self.db_path)
+                cursor = conn.execute(
+                    "SELECT body FROM emails WHERE recipient = ? "
+                    "ORDER BY received_at DESC LIMIT 5",
+                    (self.address.lower(),),
+                )
+                rows = cursor.fetchall()
+                conn.close()
+
+                for row in rows:
+                    body = row[0] or ""
+                    clean = re.sub(r"<[^>]+>", " ", body)
+                    clean = re.sub(r"\s+", " ", clean)
+
+                    match = re.search(
+                        r"verification code is\s*(\d{6})", clean, re.IGNORECASE
+                    )
+                    if match:
+                        return match.group(1)
+            except Exception:
+                continue
+
+        raise TimeoutError(
+            f"OTP not found after {max_retries} polls for {self.address}"
+        )
+
+    async def close(self) -> None:
+        pass
+
+
+class APIMail:
+    def __init__(self, domain: str, api_url: str = "http://43.156.164.17:8080") -> None:
+        self.domain = domain.lower()
+        self.api_url = api_url.rstrip("/")
+        self.address: str = ""
+        self._local: str = ""
+
+    async def create_inbox(self) -> str:
+        alphabet = string.ascii_lowercase + string.digits
+        length = secrets.randbelow(3) + 8
+        self._local = "mimo" + "".join(secrets.choice(alphabet) for _ in range(length))
+        self.address = f"{self._local}@{self.domain}"
+        return self.address
+
+    async def poll_otp(
+        self,
+        max_retries: int = 30,
+        poll_seconds: int = 3,
+        newer_than: Optional[datetime] = None,
+    ) -> str:
+        if newer_than is None:
+            newer_than = datetime.now(timezone.utc)
+
+        url = f"{self.api_url}/otp?recipient={self.address.lower()}"
+
+        for attempt in range(1, max_retries + 1):
+            await asyncio.sleep(poll_seconds)
+            try:
+                async with httpx.AsyncClient(timeout=15) as client:
+                    resp = await client.get(url)
+                    if resp.is_success:
+                        data = resp.json()
+                        otp = data.get("otp", "")
+                        if otp:
+                            return otp
+            except Exception:
+                continue
+
+        raise TimeoutError(
+            f"OTP not found after {max_retries} polls for {self.address}"
         )
 
     async def close(self) -> None:

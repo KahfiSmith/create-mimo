@@ -46,6 +46,9 @@ class Config:
     screenshot_dir: str = "output"
     output_dir: str = "output"
     email_method: str = "tempmail"
+    custom_domain: str = ""
+    mail_db_path: str = "/opt/mimo/mails.db"
+    api_url: str = ""
 
     def generate_password(self) -> str:
         length = secrets.randbelow(9) + 8

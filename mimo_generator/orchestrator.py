@@ -6,7 +6,7 @@ from playwright.async_api import Browser, BrowserContext, Playwright, async_play
 
 from .account_store import AccountStore
 from .config import Config
-from .email_provider import TempMail
+from .email_provider import TempMail, LocalMail, APIMail
 from .mimo_onboard import MimoOnboard
 from .xiaomi_register import XiaomiRegister
 
@@ -54,7 +54,18 @@ class Orchestrator:
         temp_mail: Optional[TempMail] = None
 
         try:
-            temp_mail = TempMail()
+            if self.config.api_url:
+                temp_mail = APIMail(
+                    domain=self.config.custom_domain,
+                    api_url=self.config.api_url,
+                )
+            elif self.config.custom_domain:
+                temp_mail = LocalMail(
+                    domain=self.config.custom_domain,
+                    db_path=self.config.mail_db_path,
+                )
+            else:
+                temp_mail = TempMail()
             register = XiaomiRegister(self.config, temp_mail)
 
             browser = await playwright.chromium.launch(

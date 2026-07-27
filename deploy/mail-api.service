@@ -1,0 +1,16 @@
+[Unit]
+Description=MiMo Mail API Server
+After=network.target smtp-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/mimo/venv/bin/python3 /opt/mimo/mail_api.py 0.0.0.0 8080
+Environment=MIMO_MAIL_DB=/opt/mimo/mails.db
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

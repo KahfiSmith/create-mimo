@@ -1,0 +1,16 @@
+[Unit]
+Description=MiMo SMTP Mail Receiver
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/mimo/venv/bin/python3 /opt/mimo/smtp_server.py mimo.cepanpesan.web.id 0.0.0.0 1025
+Environment=MIMO_MAIL_DB=/opt/mimo/mails.db
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

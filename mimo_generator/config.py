@@ -49,6 +49,7 @@ class Config:
     custom_domain: str = ""
     mail_db_path: str = "/opt/mimo/mails.db"
     api_url: str = ""
+    auto_captcha: bool = False
 
     def generate_password(self) -> str:
         length = secrets.randbelow(9) + 8

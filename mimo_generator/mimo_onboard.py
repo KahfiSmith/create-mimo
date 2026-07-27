@@ -153,6 +153,7 @@ class MimoOnboard:
                     await all_inputs.first.fill(code)
 
             await page.wait_for_timeout(300)
+            await _screenshot(page, "invite_filled")
 
             redeem = page.get_by_role("button", name=re.compile(r"redeem", re.I))
             if await redeem.count():
@@ -162,9 +163,23 @@ class MimoOnboard:
                 if await submit_all.count():
                     await submit_all.first.click()
 
-            await page.wait_for_timeout(2_000)
-            self.invite_redeemed = True
-            print("  [onboard] Invite code redeemed!")
+            await page.wait_for_timeout(3_000)
+            await _screenshot(page, "after_redeem_click")
+
+            # Check for success/error messages
+            body_text = await page.locator("body").inner_text()
+            body_lower = body_text.lower()
+
+            if "success" in body_lower or "redeemed" in body_lower:
+                print("  [onboard] Invite code redeemed successfully!")
+                self.invite_redeemed = True
+            elif "invalid" in body_lower or "expired" in body_lower or "used" in body_lower:
+                print(f"  [onboard] Invite code failed: {body_text[:100]}")
+                self.invite_redeemed = False
+            else:
+                # No clear message, assume success if no error
+                print("  [onboard] Invite code submitted (no confirmation message)")
+                self.invite_redeemed = True
 
             close_btn = page.get_by_role("button", name=re.compile(r"close", re.I))
             if await close_btn.count():

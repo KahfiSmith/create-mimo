@@ -106,9 +106,13 @@ class XiaomiRegister:
                     f"Xiaomi rejected form: '{keyword}' found on page"
                 )
 
-        # Audio bypass is disabled by default since IPs get flagged easily.
-        # The user will solve the captcha manually.
-        # await solve_recaptcha_v2(page)
+        # Audio bypass — attempt auto solve if enabled, otherwise manual
+        if self.config.auto_captcha:
+            print("  [captcha] Auto-captcha enabled, attempting audio bypass...")
+            await solve_recaptcha_v2(page)
+        else:
+            print("  [captcha] Waiting for manual captcha solve in browser...")
+            await asyncio.to_thread(input, "  [captcha] Solve captcha in browser, then press Enter here: ")
 
         otp = await self._wait_and_poll_otp(page)
         return otp

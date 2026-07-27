@@ -76,7 +76,24 @@ async def _wait_manual(prompt: str = "Press Enter when done: ") -> None:
     await asyncio.to_thread(input, f"  [captcha] {prompt}")
 
 
-async def solve_recaptcha_v2(page: Page, timeout_s: int = 120) -> None:
+async def solve_recaptcha_v2(page: Page, timeout_s: int = 60) -> None:
+    print("  [captcha] Detecting reCAPTCHA v2...")
+    print(f"  [captcha] Auto-solve timeout: {timeout_s}s")
+
+    try:
+        await asyncio.wait_for(
+            _solve_recaptcha_v2_inner(page),
+            timeout=timeout_s,
+        )
+    except asyncio.TimeoutError:
+        print(f"  [captcha] Auto-solve timed out after {timeout_s}s. Solve manually.")
+        await _wait_manual()
+    except Exception as e:
+        print(f"  [captcha] Auto-solve failed: {e}. Solve manually.")
+        await _wait_manual()
+
+
+async def _solve_recaptcha_v2_inner(page: Page) -> None:
     print("  [captcha] Detecting reCAPTCHA v2...")
 
     checkbox_frame = page.frame_locator(

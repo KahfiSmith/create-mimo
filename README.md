@@ -48,6 +48,7 @@ python run_mimo.py [options]
 | `--domain` | — | Custom domain for email receiving |
 | `--mail-db` | `/opt/mimo/mails.db` | Path to mail SQLite database |
 | `--api-url` | — | API URL for OTP polling (e.g. `http://VPS_IP:8080`) |
+| `--auto-captcha` | `false` | Attempt automatic captcha solving via audio bypass |
 
 ### Examples
 
@@ -66,6 +67,9 @@ python run_mimo.py --count 5 --no-invite
 
 # Create accounts using custom domain SMTP (generator on laptop, SMTP on VPS)
 python run_mimo.py --count 5 --domain mimo.cepanpesan.web.id --api-url http://43.156.164.17:8080
+
+# Create accounts with auto captcha solving (audio bypass)
+python run_mimo.py --count 1 --domain mimo.cepanpesan.web.id --api-url http://43.156.164.17:8080 --auto-captcha
 ```
 
 ## How It Works

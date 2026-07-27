@@ -87,6 +87,11 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="API URL for OTP polling (e.g. http://43.156.164.17:8080)",
     )
+    parser.add_argument(
+        "--auto-captcha",
+        action="store_true",
+        help="Attempt automatic captcha solving via audio bypass",
+    )
     return parser.parse_args()
 
 
@@ -105,6 +110,7 @@ def main() -> None:
         custom_domain=args.domain,
         mail_db_path=args.mail_db,
         api_url=args.api_url,
+        auto_captcha=args.auto_captcha,
     )
 
     orchestrator = Orchestrator(config)

@@ -69,6 +69,24 @@ def parse_args() -> argparse.Namespace:
         default="output",
         help="Output directory for results (default: output)",
     )
+    parser.add_argument(
+        "--domain",
+        type=str,
+        default="",
+        help="Custom domain for email receiving (uses local SMTP + SQLite)",
+    )
+    parser.add_argument(
+        "--mail-db",
+        type=str,
+        default="/opt/mimo/mails.db",
+        help="Path to mail SQLite database (default: /opt/mimo/mails.db)",
+    )
+    parser.add_argument(
+        "--api-url",
+        type=str,
+        default="",
+        help="API URL for OTP polling (e.g. http://43.156.164.17:8080)",
+    )
     return parser.parse_args()
 
 
@@ -84,6 +102,9 @@ def main() -> None:
         typing_delay_ms=args.typing_delay,
         output_dir=args.output,
         screenshot_dir=args.output,
+        custom_domain=args.domain,
+        mail_db_path=args.mail_db,
+        api_url=args.api_url,
     )
 
     orchestrator = Orchestrator(config)

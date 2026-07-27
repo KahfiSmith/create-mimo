@@ -6,6 +6,7 @@ Bulk-create Xiaomi MiMo platform accounts, redeem invite codes, and extract API 
 
 - **Full registration flow** — navigates Xiaomi's sign-up, selects region, fills credentials, handles OTP verification via temp mail
 - **Temp mail integration** — disposable inboxes via [TinyHost](https://tinyhost.shop), no personal email needed
+- **Custom domain SMTP** — use your own domain for reliable OTP delivery with self-hosted SMTP + API server
 - **reCAPTCHA v2 bypass (audio mode)** — downloads the audio challenge, transcribes with Google Speech Recognition, submits the answer automatically
 - **Invite code redemption** — locates the invite modal on the MiMo console, fills character inputs, and confirms
 - **API key extraction** — navigates to the API keys console, creates a new key via the UI, scrapes it from the page body or clipboard
@@ -44,11 +45,14 @@ python run_mimo.py [options]
 | `--slow-mo` | `50` | Browser slow-mo delay in ms |
 | `--typing-delay` | `80` | Typing delay per character in ms |
 | `--output` | `output` | Output directory for results |
+| `--domain` | — | Custom domain for email receiving |
+| `--mail-db` | `/opt/mimo/mails.db` | Path to mail SQLite database |
+| `--api-url` | — | API URL for OTP polling (e.g. `http://VPS_IP:8080`) |
 
 ### Examples
 
 ```bash
-# Create a single account with default invite code
+# Create a single account with default invite code (uses TinyHost temp mail)
 python run_mimo.py
 
 # Create 10 accounts headless with a custom invite code
@@ -59,6 +63,9 @@ python run_mimo.py --count 3 --proxy proxies.txt
 
 # Create accounts without redeeming any invite code
 python run_mimo.py --count 5 --no-invite
+
+# Create accounts using custom domain SMTP (generator on laptop, SMTP on VPS)
+python run_mimo.py --count 5 --domain mimo.cepanpesan.web.id --api-url http://43.156.164.17:8080
 ```
 
 ## How It Works
@@ -69,7 +76,9 @@ python run_mimo.py --count 5 --no-invite
 run_mimo.py
  └─ Orchestrator           — drives the pipeline for each account
      ├─ XiaomiRegister      — handles Xiaomi account creation
-     │   ├─ TempMail        — provisions a disposable email inbox
+     │   ├─ TempMail        — provisions a disposable email inbox (TinyHost API)
+     │   ├─ LocalMail       — provisions email via local SQLite (VPS mode)
+     │   └─ APIMail         — provisions email via API (laptop mode)
      │   └─ CaptchaSolver   — solves reCAPTCHA v2 via audio bypass
      └─ MimoOnboard         — logs into MiMo console, redeems invite, creates API key
          └─ AccountStore    — persists results to disk
@@ -97,7 +106,7 @@ All results are written to the `output/` directory (configurable via `--output`)
 
 ```json
 {
-  "email": "mimo_a1b2c3d4@graphiclens.site",
+  "email": "mimo_a1b2c3d4@mimo.cepanpesan.web.id",
   "password": "K9#mplv2xq!",
   "region": "Singapore",
   "api_key": "sk-abc123def456...",
@@ -107,6 +116,162 @@ All results are written to the `output/` directory (configurable via `--output`)
   "elapsed_seconds": 47
 }
 ```
+
+## Custom Domain SMTP Setup
+
+Instead of relying on TinyHost's temp mail API, you can use your own domain for reliable OTP delivery. This requires a VPS running SMTP and API servers.
+
+### Architecture
+
+```
+VPS (24/7):
+├── SMTP Server (port 1025 → 25) — receives incoming emails
+└── API Server (port 8080) — serves OTP data via HTTP
+
+Laptop (your machine):
+└── Generator — runs Playwright + queries API for OTP
+```
+
+### Prerequisites
+
+- A VPS with a public IP (e.g. Ubuntu on Tencent Cloud, DigitalOcean)
+- A domain name (e.g. `cepanpesan.web.id`)
+- Python 3.10+ on VPS
+
+### Step 1: Setup VPS
+
+SSH into your VPS and run:
+
+```bash
+# Create directory
+sudo mkdir -p /opt/mimo
+sudo chown $USER:$USER /opt/mimo
+
+# Create virtual environment
+python3 -m venv /opt/mimo/venv
+source /opt/mimo/venv/bin/activate
+
+# Install dependencies
+pip install aiosmtpd
+```
+
+### Step 2: Upload Code
+
+From your laptop, upload the project to VPS:
+
+```bash
+rsync -avz --exclude='__pycache__' --exclude='.git' --exclude='output' --exclude='venv' \
+  /path/to/create-mimo/ \
+  user@VPS_IP:/opt/mimo/
+```
+
+### Step 3: Configure Firewall
+
+On VPS, open port 25:
+
+```bash
+sudo ufw allow 25/tcp
+sudo ufw reload
+```
+
+### Step 4: Setup DNS
+
+In your domain's DNS dashboard, add these records:
+
+| Type | Name | Value | Priority | TTL |
+|------|------|-------|----------|-----|
+| A | mimo | VPS_IP | - | 300 |
+| MX | mimo | mimo.yourdomain.com | 10 | 300 |
+
+### Step 5: Start SMTP Server
+
+On VPS (first test manually):
+
+```bash
+/opt/mimo/venv/bin/python3 /opt/mimo/smtp_server.py mimo.yourdomain.com 0.0.0.0 1025
+```
+
+Redirect port 25 to 1025 (in a separate terminal):
+
+```bash
+sudo iptables -t nat -A PREROUTING -p tcp --dport 25 -j REDIRECT --to-port 1025
+sudo apt install iptables-persistent -y
+sudo netfilter-persistent save
+```
+
+### Step 6: Setup Systemd Services
+
+```bash
+# Copy service files
+sudo cp /opt/mimo/deploy/smtp-server.service /etc/systemd/system/
+sudo cp /opt/mimo/deploy/mail-api.service /etc/systemd/system/
+
+# Edit services to use your domain
+sudo nano /etc/systemd/system/smtp-server.service
+# Change: mimo.cepanpesan.web.id → mimo.yourdomain.com
+
+# Enable and start
+sudo systemctl daemon-reload
+sudo systemctl enable smtp-server mail-api
+sudo systemctl start smtp-server mail-api
+
+# Check status
+sudo systemctl status smtp-server
+sudo systemctl status mail-api
+```
+
+### Step 7: Test SMTP + API
+
+```bash
+# Install test tool
+sudo apt install swaks -y
+
+# Send test email
+swaks --to test@mimo.yourdomain.com --server 127.0.0.1 --port 1025 \
+  --header "Subject: Test" --body "Your verification code is 123456"
+
+# Check OTP via API
+curl "http://localhost:8080/otp?recipient=test@mimo.yourdomain.com"
+# Should return: {"otp": "123456", "recipient": "test@mimo.yourdomain.com"}
+```
+
+### Step 8: Run Generator
+
+On your laptop:
+
+```bash
+python run_mimo.py \
+  --count 5 \
+  --domain mimo.yourdomain.com \
+  --api-url http://VPS_IP:8080 \
+  --headless
+```
+
+### Checking OTP Manually
+
+To check OTP for any email address:
+
+```bash
+# From laptop
+curl "http://VPS_IP:8080/otp?recipient=EMAIL_ADDRESS"
+
+# Example
+curl "http://43.156.164.17:8080/otp?recipient=mimo_abc123@mimo.cepanpesan.web.id"
+```
+
+To view all emails for a recipient:
+
+```bash
+curl "http://VPS_IP:8080/emails?recipient=EMAIL_ADDRESS"
+```
+
+### Email Provider Modes
+
+| Mode | Flag | Description |
+|------|------|-------------|
+| **TinyHost** (default) | — | Uses free temp mail API, no setup needed |
+| **LocalMail** | `--domain` | Reads from local SQLite (for all-in-VPS setup) |
+| **APIMail** | `--domain --api-url` | Queries API server (for laptop + VPS setup) |
 
 ## Notes
 

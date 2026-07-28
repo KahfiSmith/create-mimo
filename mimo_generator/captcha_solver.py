@@ -76,13 +76,13 @@ async def _wait_manual(prompt: str = "Press Enter when done: ") -> None:
     await asyncio.to_thread(input, f"  [captcha] {prompt}")
 
 
-async def solve_recaptcha_v2(page: Page, timeout_s: int = 60) -> None:
+async def solve_recaptcha_v2(page: Page, timeout_s: int = 60, checkbox_clicked: bool = True) -> None:
     print("  [captcha] Detecting reCAPTCHA v2...")
     print(f"  [captcha] Auto-solve timeout: {timeout_s}s")
 
     try:
         await asyncio.wait_for(
-            _solve_recaptcha_v2_inner(page),
+            _solve_recaptcha_v2_inner(page, checkbox_clicked=checkbox_clicked),
             timeout=timeout_s,
         )
     except asyncio.TimeoutError:
@@ -93,8 +93,35 @@ async def solve_recaptcha_v2(page: Page, timeout_s: int = 60) -> None:
         await _wait_manual()
 
 
-async def _solve_recaptcha_v2_inner(page: Page) -> None:
-    print("  [captcha] Detecting reCAPTCHA v2...")
+async def _solve_recaptcha_v2_inner(page: Page, checkbox_clicked: bool = True) -> None:
+    print("  [captcha] Looking for challenge frame...")
+
+    # Skip checkbox click if already done by caller
+    if not checkbox_clicked:
+        checkbox_frame = page.frame_locator(
+            'iframe[src*="recaptcha"], iframe[title*="recaptcha"]'
+        ).first
+
+        cb = checkbox_frame.get_by_role("checkbox", name="not a robot")
+        found = False
+        for _ in range(10):
+            if await cb.count():
+                found = True
+                break
+            await asyncio.sleep(0.5)
+
+        if not found:
+            print("  [captcha] No reCAPTCHA detected, continuing...")
+            return
+
+        print("  [captcha] Clicking 'I'm not a robot'...")
+        await cb.click(force=True, timeout=10_000)
+        await asyncio.sleep(2)
+
+    pt = await page.locator("body").inner_text()
+    if "verified" in pt.lower():
+        print("  [captcha] Passed without challenge!")
+        return
 
     checkbox_frame = page.frame_locator(
         'iframe[src*="recaptcha"], iframe[title*="recaptcha"]'

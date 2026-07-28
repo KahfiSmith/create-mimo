@@ -106,13 +106,33 @@ class XiaomiRegister:
                     f"Xiaomi rejected form: '{keyword}' found on page"
                 )
 
-        # Audio bypass — attempt auto solve if enabled, otherwise manual
-        if self.config.auto_captcha:
-            print("  [captcha] Auto-captcha enabled, attempting audio bypass...")
-            await solve_recaptcha_v2(page)
+        # Click "I'm not a robot" checkbox if it appears
+        print("  [captcha] Looking for 'I'm not a robot' checkbox...")
+        checkbox_frame = page.frame_locator(
+            'iframe[src*="recaptcha"], iframe[title*="recaptcha"]'
+        ).first
+        cb = checkbox_frame.get_by_role("checkbox", name="not a robot")
+
+        for _ in range(15):
+            if await cb.count():
+                print("  [captcha] Found checkbox, clicking...")
+                await cb.click(force=True, timeout=5_000)
+                await asyncio.sleep(2)
+                break
+            await asyncio.sleep(1)
+
+        # Check if verified after checkbox click
+        body_text = await page.locator("body").inner_text()
+        if "verified" in body_text.lower():
+            print("  [captcha] Passed without challenge!")
         else:
-            print("  [captcha] Waiting for manual captcha solve in browser...")
-            await asyncio.to_thread(input, "  [captcha] Solve captcha in browser, then press Enter here: ")
+            # Challenge appeared, solve it
+            if self.config.auto_captcha:
+                print("  [captcha] Auto-captcha enabled, attempting audio bypass...")
+                await solve_recaptcha_v2(page, checkbox_clicked=True)
+            else:
+                print("  [captcha] Waiting for manual captcha solve in browser...")
+                await asyncio.to_thread(input, "  [captcha] Solve captcha in browser, then press Enter here: ")
 
         otp = await self._wait_and_poll_otp(page)
         return otp

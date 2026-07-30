@@ -13,7 +13,7 @@ from .xiaomi_register import XiaomiRegister
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/126.0.0.0 Safari/537.36"
+    "Chrome/131.0.0.0 Safari/537.36"
 )
 
 
@@ -74,6 +74,13 @@ class Orchestrator:
                 args=[
                     "--no-sandbox",
                     "--disable-blink-features=AutomationControlled",
+                    "--disable-dev-shm-usage",
+                    "--disable-infobars",
+                    "--disable-background-timer-throttling",
+                    "--disable-popup-blocking",
+                    "--disable-extensions",
+                    "--disable-gpu",
+                    "--window-size=1280,900",
                 ],
             )
 
@@ -82,11 +89,17 @@ class Orchestrator:
                 user_agent=USER_AGENT,
                 locale="en-US",
                 permissions=["clipboard-read", "clipboard-write"],
+                java_script_enabled=True,
+                bypass_csp=True,
             )
             context.set_default_timeout(self.config.timeout_ms)
-            await context.add_init_script(
-                'Object.defineProperty(navigator, "webdriver", {get: () => false});'
-            )
+            await context.add_init_script("""
+                Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+                Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});
+                Object.defineProperty(navigator, 'languages', {get: () => ['en-US', 'en']});
+                window.chrome = {runtime: {}};
+                Object.defineProperty(navigator, 'platform', {get: () => 'Win32'});
+            """)
 
             page = await context.new_page()
             

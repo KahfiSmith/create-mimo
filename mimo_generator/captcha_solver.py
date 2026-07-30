@@ -191,8 +191,13 @@ async def _solve_recaptcha_v2_inner(page: Page, checkbox_clicked: bool = True) -
         await asyncio.sleep(3)
         await _screenshot(page, "audio_clicked")
     else:
-        text = await _frame_text(challenge_frame)
-        print(f"  [captcha] Audio button not found. Frame text: {text[:100]}")
+        # Check if it's an image challenge
+        html = await challenge_frame.locator("body").inner_html()
+        if "rc-imageselect" in html:
+            print("  [captcha] IMAGE challenge detected (Google flagged this IP/browser)")
+            print("  [captcha] Options: use residential proxy, mobile hotspot, or solve manually")
+        else:
+            print(f"  [captcha] Audio button not found. Challenge type unknown")
         print("  [captcha] Solve manually in the browser.")
         await _screenshot(page, "no_audio_button")
         await _wait_manual()
